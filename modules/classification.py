@@ -3,9 +3,11 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
 
-# Example IT support tickets used to train the model
+# IT incident training dataset
+
 training_texts = [
-    # Network
+
+    # NETWORK INCIDENTS
     "WiFi is not connecting",
     "Internet connection is very slow",
     "Network keeps disconnecting",
@@ -14,8 +16,20 @@ training_texts = [
     "Network connection failed",
     "Unable to access network drive",
     "Server connection timeout",
+    "Corporate network is unavailable",
+    "Employees cannot access internet",
+    "Router is not responding",
+    "DNS resolution failed",
+    "VPN connection keeps dropping",
+    "Unable to connect to office network",
+    "Network latency is extremely high",
+    "Cannot access internal company server",
+    "Wireless network authentication failed",
+    "Internet connectivity issue across office",
+    "Network cable connection problem",
+    "Company intranet is unavailable",
 
-    # Hardware
+    # HARDWARE INCIDENTS
     "Laptop screen is broken",
     "Keyboard is not working",
     "Mouse is not responding",
@@ -24,8 +38,20 @@ training_texts = [
     "Printer is not working",
     "Monitor display is blank",
     "Computer will not turn on",
+    "Laptop makes unusual noise",
+    "Desktop computer keeps restarting",
+    "USB port is not working",
+    "Laptop screen is flickering",
+    "Printer paper is getting stuck",
+    "Computer fan is making noise",
+    "External monitor is not detected",
+    "Laptop charging port is damaged",
+    "Keyboard keys are malfunctioning",
+    "Hard drive is not detected",
+    "Webcam hardware is not responding",
+    "Computer power supply failure",
 
-    # Software
+    # SOFTWARE INCIDENTS
     "Microsoft Excel keeps crashing",
     "Application is not opening",
     "Software installation failed",
@@ -34,8 +60,20 @@ training_texts = [
     "Program is running very slowly",
     "Software update failed",
     "Browser keeps crashing",
+    "Application displays unexpected errors",
+    "Unable to install company software",
+    "Microsoft Word is not responding",
+    "Desktop application crashes frequently",
+    "Software compatibility problem",
+    "Application update is unsuccessful",
+    "Email application is freezing",
+    "Program installation is incomplete",
+    "Database application is not responding",
+    "Browser displays a loading error",
+    "Application performance is very slow",
+    "Software license activation failed",
 
-    # Access Management
+    # ACCESS MANAGEMENT INCIDENTS
     "I forgot my password",
     "Account is locked",
     "Cannot log into my account",
@@ -43,33 +81,60 @@ training_texts = [
     "Password reset is not working",
     "I need permission to access a folder",
     "Login credentials are not accepted",
-    "Unable to access my employee account"
+    "Unable to access my employee account",
+    "Employee account authentication failed",
+    "Request access to shared company files",
+    "My corporate account is disabled",
+    "Unable to sign in to company portal",
+    "Need administrator access",
+    "Multi factor authentication is failing",
+    "User account permission denied",
+    "Forgot corporate login credentials",
+    "Access request for business application",
+    "Cannot authenticate using employee account",
+    "Permission denied when opening shared folder",
+    "Request password reset for company account"
 ]
 
+
 training_labels = (
-    ["Network"] * 8
-    + ["Hardware"] * 8
-    + ["Software"] * 8
-    + ["Access Management"] * 8
+    ["Network"] * 20
+    + ["Hardware"] * 20
+    + ["Software"] * 20
+    + ["Access Management"] * 20
 )
 
 
-# Build the machine learning pipeline
+# Build machine learning pipeline
+
 model = Pipeline([
-    ("tfidf", TfidfVectorizer(
-        lowercase=True,
-        stop_words="english",
-        ngram_range=(1, 2)
-    )),
-    ("classifier", LogisticRegression(max_iter=1000))
+    (
+        "tfidf",
+        TfidfVectorizer(
+            lowercase=True,
+            stop_words="english",
+            ngram_range=(1, 2),
+            sublinear_tf=True
+        )
+    ),
+    (
+        "classifier",
+        LogisticRegression(
+            max_iter=1000,
+            class_weight="balanced",
+            random_state=42
+        )
+    )
 ])
 
 
-# Train the model
+# Train model
+
 model.fit(training_texts, training_labels)
 
 
-# Recommend a support team
+# Support team mapping
+
 team_mapping = {
     "Network": "Network Support Team",
     "Hardware": "Hardware Support Team",
@@ -78,7 +143,12 @@ team_mapping = {
 }
 
 
+# Classify incoming IT support ticket
+
 def classify_ticket(description):
+
+    if not description or not description.strip():
+        raise ValueError("Ticket description cannot be empty.")
 
     prediction = model.predict([description])[0]
 
@@ -88,4 +158,4 @@ def classify_ticket(description):
 
     assigned_team = team_mapping[prediction]
 
-    return prediction, confidence, assigned_team
+    return prediction, round(confidence, 2), assigned_team
