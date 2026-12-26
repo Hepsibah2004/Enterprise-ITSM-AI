@@ -1,0 +1,25 @@
+HARDWARE SUPPORT KNOWLEDGE BASE
+
+LAPTOP NOT TURNING ON
+
+1. Check the power connection.
+2. Verify the charger is working.
+3. Check the charging indicator.
+4. Disconnect external devices.
+5. Escalate persistent problems to Hardware Support.
+
+KEYBOARD OR MOUSE ISSUES
+
+1. Check the physical connection.
+2. Try another USB port if applicable.
+3. Restart the computer.
+4. Check device settings.
+5. Contact Hardware Support if unresolved.
+
+PRINTER ISSUES
+
+1. Check printer power.
+2. Verify network connectivity.
+3. Check paper and toner levels.
+4. Review the printer queue.
+5. Escalate persistent problems to Hardware Support.
