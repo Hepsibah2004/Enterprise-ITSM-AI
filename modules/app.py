@@ -8,6 +8,7 @@ from ticket_management import (
     create_ticket,
     get_all_tickets,
     get_ticket_counts,
+    get_ticket_by_id,
     update_ticket_status,
     update_ticket_assignment,
     update_ticket_priority,
@@ -15,8 +16,8 @@ from ticket_management import (
 )
 
 from classification import classify_ticket
-
 from ai.priority_prediction import predict_priority
+from ai.rag_assistant import generate_answer
 
 
 # --------------------------------------------------
@@ -24,8 +25,8 @@ from ai.priority_prediction import predict_priority
 # --------------------------------------------------
 
 st.set_page_config(
-    page_title="Enterprise ITSM AI",
-    page_icon="🤖",
+    page_title="Enterprise ITSM AI Platform",
+    page_icon="🎫",
     layout="wide"
 )
 
@@ -33,12 +34,31 @@ initialize_database()
 
 
 # --------------------------------------------------
+# HELPER FUNCTIONS
+# --------------------------------------------------
+
+def load_ticket_data():
+    tickets = get_all_tickets()
+    return pd.DataFrame([dict(ticket) for ticket in tickets])
+
+
+def show_metric_cards():
+    total, open_tickets, resolved, critical = get_ticket_counts()
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric("Total Tickets", total)
+    col2.metric("Open Tickets", open_tickets)
+    col3.metric("Resolved Tickets", resolved)
+    col4.metric("Critical Tickets", critical)
+
+
+# --------------------------------------------------
 # SIDEBAR NAVIGATION
 # --------------------------------------------------
 
-st.sidebar.title("Enterprise ITSM AI")
-
-st.sidebar.caption("IT Service Management Platform")
+st.sidebar.title("🏢 Enterprise ITSM")
+st.sidebar.caption("AI-Powered IT Service Management")
 
 page = st.sidebar.radio(
     "Navigation",
@@ -47,21 +67,11 @@ page = st.sidebar.radio(
         "Submit Ticket",
         "Manage Tickets",
         "AI Incident Intelligence",
+        "Knowledge Assistant",
         "SLA Monitoring",
         "Reports & Analytics"
     ]
 )
-
-
-# --------------------------------------------------
-# GET TICKET DATA
-# --------------------------------------------------
-
-tickets = get_all_tickets()
-
-ticket_data = [dict(ticket) for ticket in tickets]
-
-df = pd.DataFrame(ticket_data)
 
 
 # --------------------------------------------------
@@ -70,52 +80,76 @@ df = pd.DataFrame(ticket_data)
 
 if page == "Overview Dashboard":
 
-    st.title("IT Operations Dashboard")
+    st.title("📊 Enterprise ITSM Dashboard")
 
-    st.caption(
-        "Enterprise IT Service Management and Incident Intelligence"
+    st.write(
+        "Centralized monitoring of IT incidents, "
+        "service requests and AI-powered operations."
     )
 
-    total, opened, resolved, critical = get_ticket_counts()
+    show_metric_cards()
 
-    col1, col2, col3, col4 = st.columns(4)
-
-    col1.metric("Total Tickets", total)
-    col2.metric("Open Tickets", opened)
-    col3.metric("Resolved Tickets", resolved)
-    col4.metric("Critical Tickets", critical)
-
-    st.divider()
-
-    st.subheader("Recent IT Support Tickets")
+    df = load_ticket_data()
 
     if not df.empty:
 
+        st.divider()
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            st.subheader("Tickets by Priority")
+
+            priority_data = (
+                df["priority"]
+                .value_counts()
+                .reset_index()
+            )
+
+            priority_data.columns = ["Priority", "Count"]
+
+            fig = px.pie(
+                priority_data,
+                names="Priority",
+                values="Count",
+                title="Priority Distribution"
+            )
+
+            st.plotly_chart(fig, use_container_width=True)
+
+        with col2:
+
+            st.subheader("Tickets by Status")
+
+            status_data = (
+                df["status"]
+                .value_counts()
+                .reset_index()
+            )
+
+            status_data.columns = ["Status", "Count"]
+
+            fig = px.bar(
+                status_data,
+                x="Status",
+                y="Count",
+                title="Ticket Status Distribution"
+            )
+
+            st.plotly_chart(fig, use_container_width=True)
+
+        st.subheader("Recent Tickets")
+
         st.dataframe(
-            df,
-            use_container_width=True
+            df.head(10),
+            use_container_width=True,
+            hide_index=True
         )
 
     else:
 
-        st.info("No tickets available yet.")
-
-    if not df.empty:
-
-        st.subheader("Tickets by Category")
-
-        category_data = df["category"].value_counts().reset_index()
-
-        category_data.columns = ["Category", "Tickets"]
-
-        fig = px.pie(
-            category_data,
-            names="Category",
-            values="Tickets",
-            title="Ticket Category Distribution"
-        )
-
-        st.plotly_chart(fig, use_container_width=True)
+        st.info("No tickets available. Submit your first ticket.")
 
 
 # --------------------------------------------------
@@ -124,30 +158,36 @@ if page == "Overview Dashboard":
 
 elif page == "Submit Ticket":
 
-    st.title("Submit IT Support Ticket")
+    st.title("🎫 Submit IT Support Ticket")
 
     st.write(
-        "Submit an IT issue for automatic AI classification "
-        "and priority assessment."
+        "Submit an incident or service request. "
+        "AI models will recommend its category, priority "
+        "and responsible support team."
     )
 
-    with st.form("ticket_submission"):
+    with st.form("ticket_submission_form"):
 
-        requester = st.text_input("Employee Name")
+        requester = st.text_input("Requester Name")
 
-        title = st.text_input("Issue Title")
+        title = st.text_input("Ticket Title")
 
         description = st.text_area(
-            "Describe your IT issue"
+            "Describe the IT issue",
+            height=150
         )
 
-        submitted = st.form_submit_button(
-            "Analyze and Submit Ticket"
-        )
+        submitted = st.form_submit_button("Analyze and Submit Ticket")
 
-        if submitted:
+    if submitted:
 
-            if requester.strip() and title.strip() and description.strip():
+        if not requester.strip() or not title.strip() or not description.strip():
+
+            st.error("Please complete all fields.")
+
+        else:
+
+            with st.spinner("AI is analyzing the incident..."):
 
                 category, category_confidence, assigned_team = (
                     classify_ticket(description)
@@ -157,53 +197,43 @@ elif page == "Submit Ticket":
                     predict_priority(description)
                 )
 
-                create_ticket(
-                    requester,
-                    title,
-                    description,
-                    category,
-                    assigned_team,
-                    priority
-                )
+            st.subheader("AI Assessment")
 
-                st.success("Ticket submitted successfully!")
+            col1, col2 = st.columns(2)
 
-                st.subheader("AI Assessment")
+            col1.metric("Predicted Category", category)
+            col2.metric("Predicted Priority", priority)
 
-                col1, col2 = st.columns(2)
+            col1.metric(
+                "Category Model Confidence",
+                f"{category_confidence:.2f}%"
+            )
 
-                col1.metric(
-                    "Predicted Category",
-                    category
-                )
+            col2.metric(
+                "Priority Model Confidence",
+                f"{priority_confidence:.2f}%"
+            )
 
-                col2.metric(
-                    "Predicted Priority",
-                    priority
-                )
+            st.info(f"Recommended Team: {assigned_team}")
 
-                st.write(
-                    f"Category model confidence: "
-                    f"{category_confidence:.2f}%"
-                )
+            st.caption(
+                "AI predictions are recommendations, not guaranteed "
+                "correct classifications. A support employee should "
+                "verify them."
+            )
 
-                st.write(
-                    f"Priority model confidence: "
-                    f"{priority_confidence:.2f}%"
-                )
+            create_ticket(
+                requester=requester.strip(),
+                title=title.strip(),
+                description=description.strip(),
+                category=category,
+                assigned_team=assigned_team,
+                priority=priority
+            )
 
-                st.info(
-                    f"Recommended Team: {assigned_team}"
-                )
+            st.success("Ticket submitted successfully!")
 
-                st.warning(
-                    "AI predictions are recommendations. "
-                    "A support employee should verify them."
-                )
-
-            else:
-
-                st.error("Please complete all fields.")
+            st.rerun()
 
 
 # --------------------------------------------------
@@ -212,18 +242,27 @@ elif page == "Submit Ticket":
 
 elif page == "Manage Tickets":
 
-    st.title("Ticket Management")
+    st.title("🛠️ Ticket Management")
+
+    df = load_ticket_data()
 
     if df.empty:
 
-        st.info("No tickets available.")
+        st.info("There are no tickets to manage.")
 
     else:
 
+        st.subheader("All Tickets")
+
         st.dataframe(
             df,
-            use_container_width=True
+            use_container_width=True,
+            hide_index=True
         )
+
+        st.divider()
+
+        st.subheader("Update an Existing Ticket")
 
         ticket_ids = df["ticket_id"].tolist()
 
@@ -232,59 +271,80 @@ elif page == "Manage Tickets":
             ticket_ids
         )
 
-        st.subheader("Update Ticket")
+        ticket = get_ticket_by_id(selected_id)
 
-        with st.form("update_ticket"):
+        if ticket:
 
-            new_status = st.selectbox(
-                "Ticket Status",
-                ["Open", "In Progress", "Resolved"]
-            )
+            st.write(f"**Title:** {ticket['title']}")
+            st.write(f"**Current Status:** {ticket['status']}")
+            st.write(f"**Current Priority:** {ticket['priority']}")
+            st.write(f"**Assigned Team:** {ticket['assigned_team']}")
 
-            new_priority = st.selectbox(
-                "Priority",
-                ["Low", "Medium", "High", "Critical"]
-            )
+            with st.form("ticket_update_form"):
 
-            new_team = st.selectbox(
-                "Assigned Team",
-                [
-                    "Network Support Team",
-                    "Hardware Support Team",
-                    "Application Support Team",
-                    "IT Access Management Team"
-                ]
-            )
+                new_status = st.selectbox(
+                    "Update Status",
+                    ["Open", "In Progress", "Resolved"]
+                )
 
-            resolution = st.text_area(
-                "Resolution Notes"
-            )
+                new_priority = st.selectbox(
+                    "Update Priority",
+                    ["Critical", "High", "Medium", "Low"],
+                    index=[
+                        "Critical", "High", "Medium", "Low"
+                    ].index(ticket["priority"])
+                    if ticket["priority"] in [
+                        "Critical", "High", "Medium", "Low"
+                    ]
+                    else 2
+                )
 
-            update_button = st.form_submit_button(
-                "Save Changes"
-            )
+                new_team = st.text_input(
+                    "Assigned Team",
+                    value=ticket["assigned_team"] or ""
+                )
+
+                resolution = st.text_area(
+                    "Resolution Notes (required when resolving)"
+                )
+
+                update_button = st.form_submit_button(
+                    "Save Ticket Changes"
+                )
 
             if update_button:
 
-                update_ticket_status(
-                    selected_id,
-                    new_status,
-                    resolution if new_status == "Resolved" else None
-                )
+                if not new_team.strip():
 
-                update_ticket_priority(
-                    selected_id,
-                    new_priority
-                )
+                    st.error("Assigned team cannot be empty.")
 
-                update_ticket_assignment(
-                    selected_id,
-                    new_team
-                )
+                elif new_status == "Resolved" and not resolution.strip():
 
-                st.success("Ticket updated successfully!")
+                    st.error(
+                        "Please enter resolution notes before resolving."
+                    )
 
-                st.rerun()
+                else:
+
+                    update_ticket_status(
+                        selected_id,
+                        new_status,
+                        resolution.strip() if new_status == "Resolved" else None
+                    )
+
+                    update_ticket_priority(
+                        selected_id,
+                        new_priority
+                    )
+
+                    update_ticket_assignment(
+                        selected_id,
+                        new_team.strip()
+                    )
+
+                    st.success("Ticket updated successfully!")
+
+                    st.rerun()
 
 
 # --------------------------------------------------
@@ -293,52 +353,117 @@ elif page == "Manage Tickets":
 
 elif page == "AI Incident Intelligence":
 
-    st.title("AI Incident Intelligence")
+    st.title("🤖 AI Incident Intelligence")
 
     st.write(
-        "Analyze IT incidents using machine learning models."
+        "Analyze an IT incident using machine learning "
+        "classification and priority prediction."
     )
 
     incident = st.text_area(
-        "Enter an IT incident description"
+        "Enter an IT incident description",
+        height=150,
+        placeholder="Example: The office network is unavailable..."
     )
 
     if st.button("Analyze Incident"):
 
         if incident.strip():
 
-            category, category_confidence, team = (
-                classify_ticket(incident)
-            )
+            with st.spinner("Analyzing incident..."):
 
-            priority, priority_confidence = (
-                predict_priority(incident)
-            )
+                category, category_confidence, team = (
+                    classify_ticket(incident)
+                )
+
+                priority, priority_confidence = (
+                    predict_priority(incident)
+                )
 
             st.subheader("Incident Analysis")
 
-            st.write("Predicted Category:", category)
+            col1, col2 = st.columns(2)
 
-            st.write("Predicted Priority:", priority)
+            col1.metric("Incident Category", category)
+            col2.metric("Predicted Priority", priority)
 
-            st.write("Recommended Team:", team)
-
-            st.write(
-                f"Category Confidence: {category_confidence:.2f}%"
+            col1.metric(
+                "Category Confidence",
+                f"{category_confidence:.2f}%"
             )
 
-            st.write(
-                f"Priority Confidence: {priority_confidence:.2f}%"
+            col2.metric(
+                "Priority Confidence",
+                f"{priority_confidence:.2f}%"
             )
+
+            st.info(f"Recommended Support Team: {team}")
 
             st.warning(
-                "These are experimental model predictions "
-                "based on synthetic training examples."
+                "These predictions come from models trained on "
+                "a small synthetic dataset. Verify recommendations "
+                "before using them for operational decisions."
             )
 
         else:
 
-            st.error("Enter an incident description first.")
+            st.warning("Please enter an incident description.")
+
+
+# --------------------------------------------------
+# KNOWLEDGE ASSISTANT
+# --------------------------------------------------
+
+elif page == "Knowledge Assistant":
+
+    st.title("📚 Enterprise IT Knowledge Assistant")
+
+    st.write(
+        "Ask questions about IT troubleshooting and support. "
+        "The assistant searches the knowledge base and uses an "
+        "LLM to generate an answer."
+    )
+
+    question = st.text_input(
+        "Enter your IT support question",
+        placeholder="Example: How do I troubleshoot WiFi problems?"
+    )
+
+    if st.button("Get Answer"):
+
+        if question.strip():
+
+            try:
+
+                with st.spinner(
+                    "Searching knowledge base and generating answer..."
+                ):
+
+                    answer, sources = generate_answer(question.strip())
+
+                st.subheader("AI Answer")
+
+                st.write(answer)
+
+                if sources:
+
+                    st.subheader("Knowledge Sources")
+
+                    for source in sources:
+
+                        st.write(f"- {source}")
+
+            except Exception as error:
+
+                st.error(
+                    "The Knowledge Assistant encountered an error."
+                )
+
+                st.caption(str(error))
+
+        else:
+
+            st.warning("Please enter a question.")
 
 
 # --------------------------------------------------
@@ -347,18 +472,17 @@ elif page == "AI Incident Intelligence":
 
 elif page == "SLA Monitoring":
 
-    st.title("SLA Monitoring")
+    st.title("⏱️ Service Level Agreement Monitoring")
+
+    st.write(
+        "Monitor ticket deadlines and identify SLA breaches."
+    )
 
     sla_results = get_sla_status()
 
     if sla_results:
 
         sla_df = pd.DataFrame(sla_results)
-
-        st.dataframe(
-            sla_df,
-            use_container_width=True
-        )
 
         breached = len(
             sla_df[sla_df["SLA Status"] == "Breached"]
@@ -371,12 +495,19 @@ elif page == "SLA Monitoring":
         col1, col2 = st.columns(2)
 
         col1.metric("SLA Breaches", breached)
-
         col2.metric("Within SLA", within_sla)
+
+        st.subheader("SLA Status Details")
+
+        st.dataframe(
+            sla_df,
+            use_container_width=True,
+            hide_index=True
+        )
 
     else:
 
-        st.info("No active tickets to monitor.")
+        st.info("No active tickets are available for SLA monitoring.")
 
 
 # --------------------------------------------------
@@ -385,68 +516,51 @@ elif page == "SLA Monitoring":
 
 elif page == "Reports & Analytics":
 
-    st.title("Reports & Analytics")
+    st.title("📈 Reports & Analytics")
+
+    df = load_ticket_data()
 
     if df.empty:
 
-        st.info("No ticket data available for reporting.")
+        st.info("No ticket data is available for reporting.")
 
     else:
 
-        st.subheader("Ticket Statistics")
+        st.subheader("Ticket Data")
 
-        st.write("Total tickets:", len(df))
+        st.dataframe(
+            df,
+            use_container_width=True,
+            hide_index=True
+        )
 
-        if "priority" in df.columns:
+        st.divider()
 
-            priority_data = (
-                df["priority"]
-                .value_counts()
-                .reset_index()
-            )
+        st.subheader("Category Analysis")
 
-            priority_data.columns = ["Priority", "Tickets"]
+        category_data = (
+            df["category"]
+            .value_counts()
+            .reset_index()
+        )
 
-            fig = px.bar(
-                priority_data,
-                x="Priority",
-                y="Tickets",
-                title="Tickets by Priority"
-            )
+        category_data.columns = ["Category", "Count"]
 
-            st.plotly_chart(
-                fig,
-                use_container_width=True
-            )
+        fig = px.bar(
+            category_data,
+            x="Category",
+            y="Count",
+            title="Tickets by Category"
+        )
 
-        if "status" in df.columns:
-
-            status_data = (
-                df["status"]
-                .value_counts()
-                .reset_index()
-            )
-
-            status_data.columns = ["Status", "Tickets"]
-
-            fig = px.pie(
-                status_data,
-                names="Status",
-                values="Tickets",
-                title="Ticket Status Distribution"
-            )
-
-            st.plotly_chart(
-                fig,
-                use_container_width=True
-            )
+        st.plotly_chart(fig, use_container_width=True)
 
         csv_data = df.to_csv(index=False).encode("utf-8")
 
         st.download_button(
             label="Download Ticket Report (CSV)",
             data=csv_data,
-            file_name="itsm_ticket_report.csv",
+            file_name="enterprise_itsm_ticket_report.csv",
             mime="text/csv"
         )
 
@@ -458,5 +572,5 @@ elif page == "Reports & Analytics":
 st.sidebar.divider()
 
 st.sidebar.caption(
-    "Portfolio Project | Python | ML | SQLite | Streamlit"
+    "Enterprise ITSM AI Platform | Educational Portfolio Project"
 )
