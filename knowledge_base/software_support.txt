@@ -1,0 +1,25 @@
+SOFTWARE SUPPORT KNOWLEDGE BASE
+
+APPLICATION CRASHING
+
+1. Restart the application.
+2. Restart the computer if necessary.
+3. Check whether updates are available.
+4. Record any error messages.
+5. Escalate persistent issues to Application Support.
+
+EMAIL ISSUES
+
+1. Verify internet connectivity.
+2. Check login credentials.
+3. Restart the email application.
+4. Check mailbox availability.
+5. Contact Application Support.
+
+SOFTWARE INSTALLATION
+
+1. Verify installation requirements.
+2. Check available disk space.
+3. Confirm installation permissions.
+4. Use only approved company software.
+5. Contact Application Support for assistance.
