@@ -1,0 +1,31 @@
+NETWORK SUPPORT KNOWLEDGE BASE
+
+WIFI CONNECTION ISSUES
+
+If an employee cannot connect to office WiFi:
+
+1. Check whether WiFi is enabled.
+2. Verify the employee is connecting to the correct corporate network.
+3. Restart the WiFi adapter.
+4. Check whether other employees experience the same issue.
+5. If the problem continues, escalate to Network Support.
+
+VPN CONNECTION ISSUES
+
+If corporate VPN is not connecting:
+
+1. Verify internet connectivity.
+2. Check VPN credentials.
+3. Restart the VPN application.
+4. Check whether the VPN service is available.
+5. Escalate persistent issues to Network Support.
+
+NETWORK OUTAGE
+
+If multiple employees cannot access the network:
+
+1. Treat the issue as a potentially high-impact incident.
+2. Notify Network Support immediately.
+3. Check network infrastructure status.
+4. Record affected systems and employees.
+5. Follow the organization's incident escalation process.
