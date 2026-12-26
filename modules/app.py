@@ -1,30 +1,25 @@
 import streamlit as st
 import pandas as pd
 
-from modules.database.db_manager import initialize_database
+from database.db_manager import initialize_database
 
-from modules.ticket_management import (
+from ticket_management import (
     create_ticket,
     get_all_tickets,
     get_ticket_counts
 )
 
-from modules.classification import classify_ticket
+from classification import classify_ticket
 
 
-# Page configuration
 st.set_page_config(
     page_title="Enterprise ITSM AI",
     page_icon="🤖",
     layout="wide"
 )
 
-
-# Initialize database
 initialize_database()
 
-
-# Application heading
 st.title("Enterprise ITSM AI Platform")
 
 st.subheader(
@@ -33,7 +28,6 @@ st.subheader(
 )
 
 st.markdown("---")
-
 
 # Dashboard
 st.header("IT Operations Dashboard")
@@ -49,7 +43,6 @@ col4.metric("Critical Tickets", critical)
 
 st.markdown("---")
 
-
 # Ticket submission
 st.header("Submit an IT Support Ticket")
 
@@ -59,27 +52,18 @@ with st.form("ticket_form"):
 
     title = st.text_input("Issue Title")
 
-    description = st.text_area(
-        "Describe your IT issue"
-    )
+    description = st.text_area("Describe your IT issue")
 
     submitted = st.form_submit_button("Submit Ticket")
 
-
     if submitted:
 
-        if (
-            requester.strip()
-            and title.strip()
-            and description.strip()
-        ):
+        if requester.strip() and title.strip() and description.strip():
 
-            # Use the ML model to classify the ticket
-            category, confidence, assigned_team = (
-                classify_ticket(description)
+            category, confidence, assigned_team = classify_ticket(
+                description
             )
 
-            # Save the ticket
             create_ticket(
                 requester,
                 title,
@@ -94,19 +78,14 @@ with st.form("ticket_form"):
 
             st.info(f"Recommended Team: {assigned_team}")
 
-            st.write(
-                f"Model confidence: {confidence:.2f}%"
-            )
+            st.write(f"Model confidence: {confidence:.2f}%")
 
             st.rerun()
 
         else:
-
             st.error("Please complete all three fields.")
 
-
 st.markdown("---")
-
 
 # Display tickets
 st.header("All Support Tickets")
@@ -115,25 +94,15 @@ tickets = get_all_tickets()
 
 if tickets:
 
-    ticket_data = [
-        dict(ticket) for ticket in tickets
-    ]
+    ticket_data = [dict(ticket) for ticket in tickets]
 
     df = pd.DataFrame(ticket_data)
 
-    st.dataframe(
-        df,
-        use_container_width=True
-    )
+    st.dataframe(df, use_container_width=True)
 
 else:
-
     st.info("No support tickets have been submitted yet.")
-
 
 st.markdown("---")
 
-st.caption(
-    "Portfolio Project | Python | Streamlit | "
-    "SQLite | Machine Learning"
-)
+st.caption("Portfolio Project | Python | Streamlit | SQLite | Machine Learning")
