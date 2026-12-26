@@ -1,5 +1,4 @@
-from database.db_manager import get_connection
-
+from database.db_manager import get_supabase_client
 from datetime import datetime, timedelta
 
 
@@ -21,181 +20,119 @@ def create_ticket(
     priority="Medium"
 ):
 
-    connection = get_connection()
+    client = get_supabase_client()
 
     sla_hours = SLA_HOURS.get(priority, 24)
-
     deadline = datetime.now() + timedelta(hours=sla_hours)
 
-    connection.execute(
-        """
-        INSERT INTO tickets (
-            requester,
-            title,
-            description,
-            category,
-            priority,
-            assigned_team,
-            sla_deadline
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            requester,
-            title,
-            description,
-            category,
-            priority,
-            assigned_team,
-            deadline.strftime("%Y-%m-%d %H:%M:%S")
-        )
-    )
-
-    connection.commit()
-    connection.close()
+    client.table("tickets").insert({
+        "requester": requester,
+        "title": title,
+        "description": description,
+        "category": category,
+        "priority": priority,
+        "assigned_team": assigned_team,
+        "sla_deadline": deadline.isoformat()
+    }).execute()
 
 
 def get_all_tickets():
 
-    connection = get_connection()
+    client = get_supabase_client()
 
-    tickets = connection.execute(
-        """
-        SELECT *
-        FROM tickets
-        ORDER BY created_at DESC
-        """
-    ).fetchall()
+    response = (
+        client.table("tickets")
+        .select("*")
+        .order("created_at", desc=True)
+        .execute()
+    )
 
-    connection.close()
-
-    return tickets
+    return response.data
 
 
 def get_ticket_by_id(ticket_id):
 
-    connection = get_connection()
+    client = get_supabase_client()
 
-    ticket = connection.execute(
-        "SELECT * FROM tickets WHERE ticket_id = ?",
-        (ticket_id,)
-    ).fetchone()
+    response = (
+        client.table("tickets")
+        .select("*")
+        .eq("ticket_id", ticket_id)
+        .limit(1)
+        .execute()
+    )
 
-    connection.close()
-
-    return ticket
+    return response.data[0] if response.data else None
 
 
 def update_ticket_status(ticket_id, status, resolution=None):
 
-    connection = get_connection()
+    client = get_supabase_client()
 
     resolved_at = None
 
     if status == "Resolved":
-        resolved_at = datetime.now().strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
+        resolved_at = datetime.now().isoformat()
 
-    connection.execute(
-        """
-        UPDATE tickets
-        SET status = ?,
-            resolution = ?,
-            resolved_at = ?,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE ticket_id = ?
-        """,
-        (status, resolution, resolved_at, ticket_id)
-    )
-
-    connection.commit()
-    connection.close()
+    client.table("tickets").update({
+        "status": status,
+        "resolution": resolution,
+        "resolved_at": resolved_at,
+        "updated_at": datetime.now().isoformat()
+    }).eq("ticket_id", ticket_id).execute()
 
 
 def update_ticket_assignment(ticket_id, assigned_team):
 
-    connection = get_connection()
+    client = get_supabase_client()
 
-    connection.execute(
-        """
-        UPDATE tickets
-        SET assigned_team = ?,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE ticket_id = ?
-        """,
-        (assigned_team, ticket_id)
-    )
-
-    connection.commit()
-    connection.close()
+    client.table("tickets").update({
+        "assigned_team": assigned_team,
+        "updated_at": datetime.now().isoformat()
+    }).eq("ticket_id", ticket_id).execute()
 
 
 def update_ticket_priority(ticket_id, priority):
 
-    connection = get_connection()
+    client = get_supabase_client()
 
     sla_hours = SLA_HOURS.get(priority, 24)
-
     deadline = datetime.now() + timedelta(hours=sla_hours)
 
-    connection.execute(
-        """
-        UPDATE tickets
-        SET priority = ?,
-            sla_deadline = ?,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE ticket_id = ?
-        """,
-        (
-            priority,
-            deadline.strftime("%Y-%m-%d %H:%M:%S"),
-            ticket_id
-        )
-    )
-
-    connection.commit()
-    connection.close()
+    client.table("tickets").update({
+        "priority": priority,
+        "sla_deadline": deadline.isoformat(),
+        "updated_at": datetime.now().isoformat()
+    }).eq("ticket_id", ticket_id).execute()
 
 
 def get_ticket_counts():
 
-    connection = get_connection()
+    tickets = get_all_tickets()
 
-    total = connection.execute(
-        "SELECT COUNT(*) FROM tickets"
-    ).fetchone()[0]
+    total = len(tickets)
 
-    open_tickets = connection.execute(
-        "SELECT COUNT(*) FROM tickets WHERE status = 'Open'"
-    ).fetchone()[0]
+    open_tickets = sum(
+        1 for ticket in tickets
+        if ticket["status"] == "Open"
+    )
 
-    resolved = connection.execute(
-        "SELECT COUNT(*) FROM tickets WHERE status = 'Resolved'"
-    ).fetchone()[0]
+    resolved = sum(
+        1 for ticket in tickets
+        if ticket["status"] == "Resolved"
+    )
 
-    critical = connection.execute(
-        "SELECT COUNT(*) FROM tickets WHERE priority = 'Critical'"
-    ).fetchone()[0]
-
-    connection.close()
+    critical = sum(
+        1 for ticket in tickets
+        if ticket["priority"] == "Critical"
+    )
 
     return total, open_tickets, resolved, critical
 
 
 def get_sla_status():
 
-    connection = get_connection()
-
-    tickets = connection.execute(
-        """
-        SELECT ticket_id, title, priority, status, sla_deadline
-        FROM tickets
-        WHERE status != 'Resolved'
-        """
-    ).fetchall()
-
-    connection.close()
+    tickets = get_all_tickets()
 
     results = []
 
@@ -203,13 +140,24 @@ def get_sla_status():
 
     for ticket in tickets:
 
+        if ticket["status"] == "Resolved":
+            continue
+
         deadline = ticket["sla_deadline"]
 
         if deadline:
 
-            deadline = datetime.fromisoformat(deadline)
+            deadline = datetime.fromisoformat(
+                deadline.replace("Z", "+00:00")
+            )
 
-            if now > deadline:
+            if deadline.tzinfo:
+                from datetime import timezone
+                current_time = datetime.now(timezone.utc)
+            else:
+                current_time = now
+
+            if current_time > deadline:
                 status = "Breached"
             else:
                 status = "Within SLA"
