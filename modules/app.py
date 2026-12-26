@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 
-from database.db_manager import initialize_database
+from modules.database.db_manager import initialize_database
 
 from modules.ticket_management import (
     create_ticket,
