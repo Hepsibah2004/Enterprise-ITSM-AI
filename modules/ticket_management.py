@@ -1,4 +1,4 @@
-from modules.database.db_manager import get_connection
+from database.db_manager import get_connection
 
 
 def create_ticket(
@@ -8,7 +8,6 @@ def create_ticket(
     category,
     assigned_team
 ):
-    """Save a new IT support ticket."""
 
     connection = get_connection()
 
@@ -37,7 +36,6 @@ def create_ticket(
 
 
 def get_all_tickets():
-    """Retrieve all support tickets."""
 
     connection = get_connection()
 
@@ -51,7 +49,6 @@ def get_all_tickets():
 
 
 def get_ticket_counts():
-    """Calculate dashboard statistics."""
 
     connection = get_connection()
 
