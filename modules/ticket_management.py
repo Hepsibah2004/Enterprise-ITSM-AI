@@ -1,17 +1,35 @@
 from database.db_manager import get_connection
 
 
-def create_ticket(requester, title, description):
+def create_ticket(
+    requester,
+    title,
+    description,
+    category,
+    assigned_team
+):
     """Save a new IT support ticket."""
 
     connection = get_connection()
 
     connection.execute(
         """
-        INSERT INTO tickets (requester, title, description)
-        VALUES (?, ?, ?)
+        INSERT INTO tickets (
+            requester,
+            title,
+            description,
+            category,
+            assigned_team
+        )
+        VALUES (?, ?, ?, ?, ?)
         """,
-        (requester, title, description)
+        (
+            requester,
+            title,
+            description,
+            category,
+            assigned_team
+        )
     )
 
     connection.commit()
@@ -33,7 +51,7 @@ def get_all_tickets():
 
 
 def get_ticket_counts():
-    """Calculate ticket dashboard statistics."""
+    """Calculate dashboard statistics."""
 
     connection = get_connection()
 
