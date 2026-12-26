@@ -1,4 +1,4 @@
-from database.db_manager import get_connection
+from modules.database.db_manager import get_connection
 
 
 def create_ticket(
